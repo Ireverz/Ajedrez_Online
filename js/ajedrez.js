@@ -1,7 +1,8 @@
 
 import { Chess } from "https://cdn.jsdelivr.net/npm/chess.js@1.4.0/+esm";
 
-const juego = new Chess();
+// Crear el juego utilizando la posición guardada en PHP
+const juego = new Chess(FEN_INICIAL);
 
 const tablero = document.getElementById("tablero");
 const estado = document.getElementById("estado");
@@ -9,8 +10,9 @@ const historial = document.getElementById("historial");
 
 let seleccion = null;
 let destinos = [];
-let ultimaFen = "";
+let ultimaFen = FEN_INICIAL;
 let movimientos = [];
+let guardandoMovimiento = false;
 
 const piezas = {
     wk: "♔", wq: "♕", wr: "♖",
@@ -58,13 +60,13 @@ function dibujarTablero() {
 
             if (pieza) {
 
-                const color = pieza.color === "w" ? "w" : "b";
+                const color = pieza.color;
                 const simbolo = piezas[color + pieza.type];
 
                 elemento.textContent = simbolo;
 
                 elemento.classList.add(
-                    pieza.color === "w"
+                    color === "w"
                         ? "piezas-blancas"
                         : "piezas-negras"
                 );
@@ -85,19 +87,15 @@ function dibujarTablero() {
 
 function seleccionarCasilla(casilla) {
 
-    if (!miTurno() || juego.isGameOver()) return;
+    if (guardandoMovimiento || !miTurno() || juego.isGameOver()) {
+        return;
+    }
 
     const pieza = juego.get(casilla);
 
-    if (seleccion) {
-
-        if (destinos.includes(casilla)) {
-
-            realizarMovimiento(seleccion, casilla);
-            return;
-
-        }
-
+    if (seleccion && destinos.includes(casilla)) {
+        realizarMovimiento(seleccion, casilla);
+        return;
     }
 
     if (pieza && pieza.color === MI_COLOR) {
@@ -121,6 +119,8 @@ function seleccionarCasilla(casilla) {
 }
 
 async function realizarMovimiento(origen, destino) {
+
+    if (guardandoMovimiento) return;
 
     const fenAnterior = juego.fen();
 
@@ -159,11 +159,12 @@ async function realizarMovimiento(origen, destino) {
 
     }
 
+    guardandoMovimiento = true;
+
     seleccion = null;
     destinos = [];
 
     dibujarTablero();
-    mostrarEstado();
 
     estado.textContent = "Guardando movimiento...";
 
@@ -201,21 +202,24 @@ async function realizarMovimiento(origen, destino) {
 
         ultimaFen = juego.fen();
 
-        movimientos.push({
-            notacion: movimiento.san
-        });
-
-        mostrarHistorial();
-        mostrarEstado();
+        // Consultar nuevamente para recuperar el historial completo
+        await actualizarPartida();
 
     } catch (error) {
 
-        // Recuperar la posición anterior si no se guardó
+        // Recuperar el tablero si el movimiento no se guardó
         juego.load(fenAnterior);
 
+        ultimaFen = fenAnterior;
+
         dibujarTablero();
+        mostrarEstado();
 
         estado.textContent = "Error: " + error.message;
+
+    } finally {
+
+        guardandoMovimiento = false;
 
     }
 
@@ -314,16 +318,34 @@ async function actualizarPartida() {
 
 }
 
-// Cargar partida por primera vez
+window.actualizarPartida = actualizarPartida;
+
+// Iniciar partida recuperando el estado guardado
 async function iniciar() {
 
-    await actualizarPartida();
+    try {
 
-    dibujarTablero();
-    mostrarEstado();
+        // El tablero ya contiene FEN_INICIAL.
+        // Consultamos MySQL para obtener el estado más reciente.
+        await actualizarPartida();
 
-    // Consultar los movimientos del rival cada segundo
-    setInterval(actualizarPartida, 1000);
+        dibujarTablero();
+        mostrarEstado();
+
+        // Sincronizar movimientos del rival cada segundo
+        setInterval(() => {
+
+            if (!guardandoMovimiento) {
+                actualizarPartida();
+            }
+
+        }, 1000);
+
+    } catch (error) {
+
+        estado.textContent = "No se pudo iniciar la partida.";
+
+    }
 
 }
 

@@ -242,9 +242,8 @@ if (!isset($_SESSION["csrf_token"])) {
 const CODIGO = <?php echo json_encode($codigo); ?>;
 const MI_COLOR = <?php echo json_encode($color); ?>;
 const CSRF = <?php echo json_encode($_SESSION["csrf_token"]); ?>;
+const FEN_INICIAL = <?php echo json_encode($partida["fen"]); ?>;
 </script>
-
-<script type="module" src="js/ajedrez.js"></script>
 
 </body>
 </html>

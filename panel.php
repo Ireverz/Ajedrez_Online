@@ -3,10 +3,54 @@
 
 session_start();
 
+
+
 if (!isset($_SESSION["id"])) {
     header("Location: iniciar_sesion.php");
     exit;
+    
+// ======================================
+// CONSULTAR MIS PARTIDAS
+// ======================================
+
+$idUsuario = (int)$_SESSION["id"];
+
+$sqlPartidas = "SELECT
+    p.id,
+    p.codigo,
+    p.estado,
+    p.turno,
+    p.fecha_inicio,
+    blancas.nombre AS jugador_blancas,
+    negras.nombre AS jugador_negras
+
+FROM partidas p
+
+INNER JOIN usuarios blancas
+    ON p.jugador_blancas = blancas.id
+
+LEFT JOIN usuarios negras
+    ON p.jugador_negras = negras.id
+
+WHERE
+    (p.jugador_blancas = ? OR p.jugador_negras = ?)
+    AND p.estado IN ('esperando', 'en_juego')
+
+ORDER BY p.fecha_inicio DESC";
+
+$stmtPartidas = $conexion->prepare($sqlPartidas);
+
+$stmtPartidas->bind_param(
+    "ii",
+    $idUsuario,
+    $idUsuario
+);
+
+$stmtPartidas->execute();
+
+$resultadoPartidas = $stmtPartidas->get_result();
 }
+
 
 // Crear token de seguridad para los formularios
 if (!isset($_SESSION["csrf_token"])) {
@@ -40,6 +84,78 @@ $token = $_SESSION["csrf_token"];
         ¡Bienvenido,
         <?php echo htmlspecialchars($_SESSION["nombre"]); ?>!
     </h2>
+
+
+<h2>Mis partidas</h2>
+
+<?php if ($resultadoPartidas->num_rows > 0): ?>
+
+    <table border="1" cellpadding="10" cellspacing="0">
+
+        <thead>
+            <tr>
+                <th>Código</th>
+                <th>Jugador blancas</th>
+                <th>Jugador negras</th>
+                <th>Estado</th>
+                <th>Acción</th>
+            </tr>
+        </thead>
+
+        <tbody>
+
+        <?php while ($partida = $resultadoPartidas->fetch_assoc()): ?>
+
+            <tr>
+                <td>
+                    <?= htmlspecialchars($partida["codigo"]) ?>
+                </td>
+
+                <td>
+                    <?= htmlspecialchars($partida["jugador_blancas"]) ?>
+                </td>
+
+                <td>
+                    <?= htmlspecialchars(
+                        $partida["jugador_negras"] ?? "Esperando jugador"
+                    ) ?>
+                </td>
+
+                <td>
+                    <?= htmlspecialchars($partida["estado"]) ?>
+                </td>
+
+                <td>
+
+                    <?php if ($partida["estado"] === "en_juego"): ?>
+
+                        <a href="tablero.php?codigo=<?= urlencode($partida["codigo"]) ?>">
+                            Continuar partida
+                        </a>
+
+                    <?php else: ?>
+
+                        <a href="sala.php?codigo=<?= urlencode($partida["codigo"]) ?>">
+                            Entrar a sala
+                        </a>
+
+                    <?php endif; ?>
+
+                </td>
+            </tr>
+
+        <?php endwhile; ?>
+
+        </tbody>
+
+    </table>
+
+<?php else: ?>
+
+    <p>No tienes partidas pendientes.</p>
+
+<?php endif; ?>
+
 
     <a href="php/historial.php">
         Consultar mi historial de partidas
